@@ -135,6 +135,11 @@ async function handlerImpl(req, res) {
   };
   const firstIsHeader = !parseDateCell(allRows[0][idx.date]);
   const dataRows = firstIsHeader ? allRows.slice(1) : allRows;
+  // Legacy sheets can reorder columns or omit the expense flag entirely.
+  // Only a named status column is authoritative for these mixed layouts.
+  const flagColumn = firstIsHeader
+    ? header.findIndex((label) => ['סטטוס', 'הוצאה', 'status', 'flag', 'expense', 'is_expense', 'isexpense'].includes(label))
+    : -1;
 
   const now = new Date();
   const thisKey = monthKey(now);
@@ -147,10 +152,16 @@ async function handlerImpl(req, res) {
     if (!date) continue;
     const amount = parseFloat(String(raw[idx.amount] || '').replace(/[^\d.\-]/g, '')) || 0;
     if (amount <= 0) continue;
+    const cat = (raw[idx.category] || '').toString().trim() || 'אחר';
+    const flag = String(raw[flagColumn] ?? '').trim().toLowerCase();
+    const categoryKey = cat.toLowerCase();
+    // Positive amounts can be income. Keep the category fallback for
+    // older records without a transaction status.
+    if (flag === 'false' || flag === 'הכנסה'
+      || categoryKey === 'הכנסות' || categoryKey === 'הכנסה' || categoryKey === 'income') continue;
     const mk = monthKey(date);
     if (mk === thisKey) {
       thisTotal += amount; thisCount++;
-      const cat = (raw[idx.category] || '').toString().trim() || 'אחר';
       byCat[cat] = (byCat[cat] || 0) + amount;
     } else if (mk === lastKey) {
       lastTotal += amount;
