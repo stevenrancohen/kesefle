@@ -32,6 +32,8 @@ import { decryptRefreshToken } from '../../lib/crypto.js';
 import { exchangeRefreshForAccess } from '../../lib/oauth.js';
 import { TX_TAB } from '../../lib/sheet-tabs.js';
 
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 async function handlerImpl(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ ok: false, error: 'method not allowed' });
@@ -87,10 +89,11 @@ async function handlerImpl(req, res) {
   const j = await resp.json();
   const rows = j.values || [];
 
+  // Match the statement endpoint's UTC month default on every server.
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevMonthEnd = monthStart;
+  const currentMonth = now.toISOString().slice(0, 7);
+  const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
+    .toISOString().slice(0, 7);
 
   let monthExpenses = 0, monthIncome = 0, monthCount = 0;
   let prevMonthExpenses = 0;
@@ -100,6 +103,14 @@ async function handlerImpl(req, res) {
   for (const row of rows) {
     const ts = row[0] ? new Date(row[0]) : null;
     if (!ts || isNaN(ts.getTime())) continue;
+    const date = ts.toISOString().slice(0, 10);
+    // Column B is the reporting month used by the Sheet dashboard. Use the
+    // date only for older rows with a missing or invalid month.
+    let rowMonth = String(row[1] || '').trim();
+    if (!MONTH_KEY.test(rowMonth)) {
+      const dateMonth = String(row[0]).trim().slice(0, 7);
+      rowMonth = MONTH_KEY.test(dateMonth) ? dateMonth : date.slice(0, 7);
+    }
     // Canonical columns (lib/sheet-writer.js buildExpenseRow): C=amount,
     // D=category, E=subcategory, F=detail, H=status. Strip any stray
     // non-numeric chars (currency symbols / commas) so a "₪1,200"-style cell
@@ -115,16 +126,16 @@ async function handlerImpl(req, res) {
     const flagStr = String(row[7] == null ? '' : row[7]).trim().toLowerCase();
     const isIncome = flagStr === 'false' || category === 'הכנסות' || category === 'הכנסה';
 
-    if (ts >= monthStart) {
+    if (rowMonth === currentMonth) {
       if (isIncome) monthIncome += amount;
       else { monthExpenses += amount; byCategory[category] = (byCategory[category] || 0) + amount; }
       monthCount++;
-    } else if (ts >= prevMonthStart && ts < prevMonthEnd) {
+    } else if (rowMonth === previousMonth) {
       if (!isIncome) prevMonthExpenses += amount;
     }
 
     recent.push({
-      date: ts.toISOString().slice(0, 10),
+      date,
       amount,
       is_income: isIncome,
       category,
