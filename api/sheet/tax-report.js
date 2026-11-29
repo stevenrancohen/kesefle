@@ -60,12 +60,22 @@ async function kvGet(key) {
 // and the string forms "TRUE" / "true" (when a human typed the cell or a
 // different writer used USER_ENTERED).
 function isTrueCell(v) {
-  if (v === true) return true;
+  if (v === true || v === 1) return true;
   if (typeof v === 'string') {
     const s = v.trim().toLowerCase();
     return s === 'true' || s === 'yes' || s === '1' || s === 'כן';
   }
   return false;
+}
+
+function reportAmount(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return NaN;
+  // Legacy sheets can contain literal NIS text even when we request raw values.
+  // Accept a whole amount with optional shekel sign and valid grouping.
+  const text = value.trim().replace(/^₪\s*|\s*₪$/g, '');
+  if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(text)) return NaN;
+  return Number(text.replace(/,/g, ''));
 }
 
 async function handlerImpl(req, res) {
@@ -129,7 +139,8 @@ async function handlerImpl(req, res) {
   // realistic year of expenses for a single עוסק and keeps Sheets quota in
   // check on the off chance someone has a 10k-row sheet.
   const range = encodeURIComponent(`'${TX_TAB}'!A2:I5001`);
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}`;
+  const renderOptions = 'valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING';
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?${renderOptions}`;
   let resp;
   try {
     resp = await fetch(url, { headers: { 'Authorization': `Bearer ${accessToken}` } });
@@ -169,7 +180,7 @@ async function handlerImpl(req, res) {
     }
     if (monthKey.slice(0, 4) !== yearStr) continue;
 
-    const amount = parseFloat(row[2]);
+    const amount = reportAmount(row[2]);
     if (!Number.isFinite(amount) || amount <= 0) continue;
     const category = (row[3] != null ? String(row[3]) : '') || 'אחר';
     const subcategory = (row[4] != null ? String(row[4]) : '');
