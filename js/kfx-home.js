@@ -182,6 +182,7 @@
     var frame = qs('.kfx-compare__frame', root), range = qs('.kfx-compare__range', root);
     if (!frame || !range) return;
     var state = { v: 50 }, intro = null, drag = null;
+    var introAllowed = d.activeElement !== range;
 
     function set(v) {
       state.v = Math.max(0, Math.min(100, v));
@@ -189,11 +190,16 @@
       var r = String(Math.round(state.v));
       if (range.value !== r) range.value = r;
     }
-    function stopIntro() { if (intro) { intro.kill(); intro = null; } }
+    function stopIntro() {
+      // Focus or input can arrive before the scroll trigger ever fires.
+      introAllowed = false;
+      if (intro) { intro.kill(); intro = null; }
+    }
     function fromPoint(e) {
       var r = frame.getBoundingClientRect();
       if (r.width) set((e.clientX - r.left) / r.width * 100);
     }
+    range.addEventListener('focus', stopIntro);
     range.addEventListener('input', function () { stopIntro(); set(parseFloat(range.value)); });
     frame.addEventListener('pointerdown', function (e) {
       if (e.target === range) return;
@@ -228,10 +234,11 @@
         scale: 1, y: 0, opacity: 1, ease: 'none',
         scrollTrigger: { trigger: frame, start: 'top bottom', end: 'top 40%', scrub: 0.5 }
       });
-      set(7);
+      set(introAllowed ? 7 : Number(range.value));
       ScrollTrigger.create({
         trigger: frame, start: 'top 70%', once: true,
         onEnter: function () {
+          if (!introAllowed) return;
           intro = gsap.to(state, { v: 58, duration: 1.9, ease: 'expo.inOut', onUpdate: function () { set(state.v); }, onComplete: function () { intro = null; } });
         }
       });
