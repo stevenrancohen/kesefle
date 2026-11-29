@@ -17,6 +17,7 @@ import { decryptRefreshToken } from '../../lib/crypto.js';
 
 const KV_URL = process.env.KV_REST_API_URL;
 const KV_TOKEN = process.env.KV_REST_API_TOKEN;
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 async function kvGet(key) {
   if (!KV_URL || !KV_TOKEN) return null;
@@ -45,7 +46,7 @@ async function handlerImpl(req, res) {
   if (!lim.ok) return res.status(429).json({ ok: false, error: 'rate_limited', retryAfter: lim.retryAfter });
 
   const monthParam = String(req.query.month || '').trim();
-  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)
+  const month = MONTH_KEY.test(monthParam)
     ? monthParam
     : new Date().toISOString().slice(0, 7);
 
@@ -66,9 +67,11 @@ async function handlerImpl(req, res) {
   }
 
   const range = encodeURIComponent(`'${TX_TAB}'!A2:I5001`);
+  // Read numeric amounts without currency formatting and keep date cells readable.
+  const renderOptions = 'valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING';
   let rows;
   try {
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}`, {
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?${renderOptions}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!r.ok) {
@@ -81,11 +84,11 @@ async function handlerImpl(req, res) {
     return res.status(502).json({ ok: false, error: 'sheet_read_threw', detail: e.message });
   }
 
-  // Filter rows to the requested month. Match either col B "YYYY-MM" OR
-  // col A starting with "YYYY-MM" for safety.
+  // The sheet dashboard groups by col B. Use the ISO date in col A only
+  // for legacy rows without a valid month key so rows cannot count twice.
   const monthRows = rows.filter((r) => {
-    const colB = String(r[1] || '');
-    if (colB === month) return true;
+    const colB = String(r[1] || '').trim();
+    if (MONTH_KEY.test(colB)) return colB === month;
     const colA = String(r[0] || '').slice(0, 7);
     return colA === month;
   });
@@ -94,8 +97,10 @@ async function handlerImpl(req, res) {
   const byCategory = {};
   const items = [];
   for (const r of monthRows) {
-    const amount = Number(r[2]) || 0;
-    if (!amount) continue;
+    const amountCell = r[2];
+    if (typeof amountCell !== 'number' && typeof amountCell !== 'string') continue;
+    const amount = Number(amountCell);
+    if (!Number.isFinite(amount) || amount === 0) continue;
     const category = String(r[3] || 'שונות');
     const subcategory = String(r[4] || '');
     const description = String(r[5] || '');
