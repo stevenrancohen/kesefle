@@ -34,6 +34,16 @@ function csvEscape(s) {
   return s;
 }
 
+function jsonAmount(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return 0;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function isTrueCell(value) {
+  return [true, 1, 'TRUE', 'true', '1'].includes(value);
+}
+
 async function handlerImpl(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -67,11 +77,15 @@ async function handlerImpl(req, res) {
     return res.status(502).json({ ok: false, error: 'token_refresh_failed', detail: e.message });
   }
 
-  // Read all data rows.
+  // Preserve numeric cell values in JSON, with readable dates. The CSV
+  // download still uses the Sheet's existing display formatting.
   const range = encodeURIComponent(`'${TX_TAB}'!A2:I20001`);
+  const renderOptions = format === 'json'
+    ? '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING'
+    : '';
   let rows;
   try {
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}`, {
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}${renderOptions}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!r.ok) {
@@ -101,15 +115,15 @@ async function handlerImpl(req, res) {
   // JSON: friendly key-value shape with English keys so downstream tools
   // (Excel pivot, Python scripts) don't need to handle RTL.
   const items = rows.map((r) => ({
-    date: r[0] || '',
-    month: r[1] || '',
-    amount: Number(r[2]) || 0,
-    category: r[3] || '',
-    subcategory: r[4] || '',
-    description: r[5] || '',
-    source: r[6] || '',
-    isExpense: r[7] === true || r[7] === 'TRUE' || r[7] === 'true' || r[7] === '1',
-    vatDeductible: r[8] === true || r[8] === 'TRUE' || r[8] === 'true' || r[8] === '1',
+    date: String(r[0] ?? ''),
+    month: String(r[1] ?? ''),
+    amount: jsonAmount(r[2]),
+    category: String(r[3] ?? ''),
+    subcategory: String(r[4] ?? ''),
+    description: String(r[5] ?? ''),
+    source: String(r[6] ?? ''),
+    isExpense: isTrueCell(r[7]),
+    vatDeductible: isTrueCell(r[8]),
   }));
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
