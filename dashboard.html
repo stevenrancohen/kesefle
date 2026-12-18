@@ -2176,6 +2176,22 @@ async function loadDashboard(user, sheet) {
   // forced One Tap immediately, triggering the reauth banner for users
   // who actually had a valid session cookie.
 
+  // Manual entries typed straight into the Google Sheet dashboard cells
+  // ("80" in a month cell) become real rows before we read the summary
+  // (lib/manual-sync.js). Best-effort: capped at 6s, never blocks the page.
+  try {
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var tmr = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+    await fetch('/api/sheet/sync-manual', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: '{}',
+      signal: ctl ? ctl.signal : undefined,
+    }).catch(function () {});
+    if (tmr) clearTimeout(tmr);
+  } catch (_ms) { /* never block the dashboard */ }
+
   var resp;
   try {
     resp = await fetch('/api/sheet/summary', {
