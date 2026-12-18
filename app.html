@@ -161,7 +161,7 @@ function errState(e){ if(e&&e.isAuth) return signInState(); return '<div class="
 function bar(label,val,max,tone){ var pct=max>0?Math.round(val/max*100):0; var c=tone||'bg-brand-500'; return '<div class="py-2"><div class="flex items-center justify-between text-sm"><span class="truncate">'+esc(label)+'</span><span class="font-semibold tabular-nums">'+money(val)+'</span></div><div class="mt-1 h-2 overflow-hidden rounded-full bg-ink-100 dark:bg-ink-800"><div class="h-full '+c+'" style="width:'+Math.max(3,pct)+'%"></div></div></div>'; }
 // Runtime config is the single source of truth. The fallback is the currently
 // deployed number, but /api/config can switch every app surface at cutover.
-var WA_LINK='https://wa.me/972547760643';
+var WA_LINK='https://wa.me/19128625001';
 var APP={prefs:{persona:'single',activeSpace:'personal'},onboarding:{},me:null,group:null,expenses:null,budgets:null};
 var PERSONAS={
   single:{label:'אישי / רווק·ה',short:'אישי',desc:'הוצאות, חיסכון ותזרים בלי רעש'},
