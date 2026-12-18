@@ -143,7 +143,8 @@
     { "path": "/api/cron/morning-nudge", "schedule": "0 4 * * *" },
     { "path": "/api/cron/weekly-question", "schedule": "30 7 * * 3" },
     { "path": "/api/cron/objective-reminders", "schedule": "0 17 * * 0,2,4" },
-    { "path": "/api/cron/projection-nudge", "schedule": "0 7 24 * *" }
+    { "path": "/api/cron/projection-nudge", "schedule": "0 7 24 * *" },
+    { "path": "/api/cron/manual-sync", "schedule": "20 2 * * *" }
   ],
   "cleanUrls": true,
   "trailingSlash": false

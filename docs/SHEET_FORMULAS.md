@@ -91,3 +91,19 @@ Run `SCAN_BUSINESS_TABS` to see which tabs the dashboard is missing. Next iterat
 - `_bucketForBizSub_` against 22 inputs covering marketing (8), other buckets (6), and non-business categories (5 — must return null)
 
 Run: `node bot/test_marketing_formula.js`. Today: 27/27 pass.
+
+## Manual entries typed into dashboard cells (2026-12-18)
+
+Typing a number into a dashboard month cell used to overwrite its SUMIFS formula,
+so the amount never reached `תנועות` and the formula was lost. Now:
+
+| Who | How | When |
+|---|---|---|
+| Owner sheet | `bot/KFL_MANUAL_EDIT.gs` installable onEdit trigger (`KFL_ME_INSTALL`) | instantly |
+| Tenant sheets | `lib/manual-sync.js` via `POST /api/sheet/sync-manual` | on every /dashboard load |
+| Tenant sheets | `api/cron/manual-sync.js` daily sweep | dry run until `KFL_MANUAL_SYNC_CRON=1` |
+
+Typed `80` / `80 distrokid` / `-30` -> one `תנועות` row for that row's category and
+that column's month (added on top), source `ידני (גיליון)`, formula restored.
+Text -> formula restored + cell note. Summary cells -> formula restored + note, nothing added.
+Kill switch for both tenant paths: `KFL_MANUAL_SYNC=0`. Tests: `node tests/test_manual_sync.js`.
