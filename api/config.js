@@ -11,10 +11,11 @@
 
 import { withRequestId } from '../lib/log.js';
 
-// The real 360dialog production WhatsApp Business number. Same default lives
-// hardcoded across the wa.me/ anchors site-wide. KESEFLE_BOT_NUMBER can still
-// override it via env for a future renumber without a redeploy.
-const DEFAULT_BOT_NUMBER = '972547760643';
+// The public WhatsApp Business (Meta Cloud API) bot number customers message:
+// +1 (912) 862-5001 (cut over 18/12/2026). Same default lives hardcoded across
+// the wa.me/ anchors site-wide. Never the owner's personal number (that one is
+// OWNER_PHONE in the bot). KESEFLE_BOT_NUMBER can override it via env.
+const DEFAULT_BOT_NUMBER = '19128625001';
 
 async function handlerImpl(req, res) {
   if (req.method !== 'GET') {
@@ -29,9 +30,12 @@ async function handlerImpl(req, res) {
   // familiar "+972 5x-xxx-xxxx". Any other shape falls back to a plain "+"
   // prefix so an env override with a different country code still reads sanely.
   const ilMatch = botNumber.match(/^972(\d{2})(\d{3})(\d{4})$/);
+  const usMatch = botNumber.match(/^1(\d{3})(\d{3})(\d{4})$/);
   const botNumberDisplay = ilMatch
     ? `+972 ${ilMatch[1]}-${ilMatch[2]}-${ilMatch[3]}`
-    : '+' + botNumber;
+    : usMatch
+      ? `+1 (${usMatch[1]}) ${usMatch[2]}-${usMatch[3]}`
+      : '+' + botNumber;
 
   // Cache for 60s -- changes propagate within a minute, but we don't pay for
   // every page load to hit a serverless function.
