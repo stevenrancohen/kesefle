@@ -131,11 +131,18 @@ function sumifsRows(tab) {
     const rows = sumifsRows(tabs[TAB_COMPANY]);
     // The expense rows are the ones whose SUMIFS reference col D = "עסק".
     const bizCalls = [];
+    const revenueCalls = [];
     rows.forEach(function (row) {
       sumifsCalls(row.formula).forEach(function (call) {
-        if (call.indexOf("'" + TX_TAB + "'!D:D, \"" + CAT_ESEK + "\"") >= 0) bizCalls.push(call);
+        if (call.indexOf("'" + TX_TAB + "'!D:D, \"" + CAT_ESEK + "\"") < 0) return;
+        // Business INCOME logged via the bot (E="מחזור") is summed into the
+        // revenue row (2026-12-18) and must filter H=FALSE; every other
+        // business SUMIFS is an expense row.
+        if (call.indexOf("'" + TX_TAB + "'!E:E, \"מחזור\"") >= 0) revenueCalls.push(call); else bizCalls.push(call);
       });
     });
+    ok('revenue row sums bot-logged business income (12 months, H=FALSE)',
+       revenueCalls.length === 12 && revenueCalls.every(function (c) { return c.indexOf(H_FALSE_CRIT) >= 0; }));
     ok('company has business-expense SUMIFS (cat="עסק")', bizCalls.length >= 48); // 4 rows x 12 months (ops row adds more)
     ok('every business-expense SUMIFS filters H=TRUE (expense)', bizCalls.every(function (c) { return c.indexOf(H_TRUE_CRIT) >= 0; }));
     ok('no business-expense SUMIFS accidentally filters H=FALSE (would zero costs)',

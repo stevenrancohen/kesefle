@@ -124,7 +124,7 @@ function findRow(grid, re) { for (let i = 0; i < grid.length; i++) if (re.test(S
   console.log('\n[6] company dashboard (D="עסק", $B$4 year)');
   const cg = gridOf(tab(TAB_COMPANY));
   let bizRow = -1;
-  for (let i = 0; i < cg.length; i++) if (/'!D:D, "עסק"/.test(String(cg[i][2] || ''))) { bizRow = i + 1; break; }
+  for (let i = 0; i < cg.length; i++) if (/'!D:D, "עסק"/.test(String(cg[i][2] || '')) && !/הזמנות/.test(String(cg[i][2] || ''))) { bizRow = i + 1; break; }
   ok('found a business expense row', bizRow > 0);
   const origCo = setCell(cg, 'H' + bizRow, 120, ms.colToNum); // June
   p = ms.planTab(TAB_COMPANY, cg);
@@ -138,7 +138,7 @@ function findRow(grid, re) { for (let i = 0; i < grid.length; i++) if (re.test(S
     const origRev = setCell(cg, 'C' + revRow, 300, ms.colToNum);
     p = ms.planTab(TAB_COMPANY, cg);
     const ar = p.actions.find((a) => a.a1 === 'C' + revRow);
-    ok('orders-sourced cell: restored exactly, no תנועות row, note says where', ar && ar.restore === origRev && !ar.append && /הזמנות/.test(ar.note));
+    ok('revenue cell: restored exactly, booked as business income (עסק/מחזור)', ar && ar.restore === origRev && ar.append && ar.append.isIncome === true && ar.append.category === 'עסק' && ar.append.subcategory === 'מחזור');
   }
 
   console.log(`\nmanual_sync: ${pass} passed, ${fail} failed`);
