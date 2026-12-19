@@ -21,6 +21,9 @@ function _kflAskIsQuestion_(t) {
   var s = String(t || '').trim();
   if (s.length < 4 || _KFL_ASK_CMDS_.test(s)) return false;
   if (/[?？]/.test(s)) return true;
+  // סבב 42: with an amount and no "?", only an unmistakable question counts —
+  // "יש לי קנס 250", "היה לי טסט 1100", "איפה אכלנו 240" are expenses.
+  if (/\d/.test(s)) return /^(האם|כמה (?:הוצאתי|הוצאנו|שילמתי|שילמנו|נשאר|יש לי|יש לנו|נכנס|קיבלתי|עלה לי|עלו לי|כסף)|תראה לי|תבדוק|בדוק|תגיד לי|תסכם|הראה|מה היתרה|מה המצב|how much|did |show |check )/i.test(s);
   return /^(האם|כמה|מה |מהו|מהי|מה ה|מה היה|איפה|מתי|למה|איך|תראה לי|תבדוק|בדוק|תגיד לי|תסכם|יש לי|היה לי|רואה|הראה|how |what |did |show |check )/i.test(s);
 }
 function _kflAskIsCorrection_(t) {

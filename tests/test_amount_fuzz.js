@@ -19,4 +19,10 @@ for (const [msg, want] of cases) {
 }
 const sep = replay('קפה 12 מאפה 18').decisions.amountMatch.items.map(i => i.description);
 n++; if (sep[0] !== 'קפה' || sep[1] !== 'מאפה') { fail++; console.log('FAIL separate descriptions', sep); }
+// income / expense sign traps found by the fuzz rounds
+for (const [msg, inc] of [['120 שכר דירה', false], ['4500 שכר דירה', false], ['3000 שכר לימוד', false], ['12000 משכורת', true], ['9000 שכר', true],
+  ['150 הכנסה', true], ['הכנסה 150', true], ['טיפ 20', false], ['קיבלתי טיפ 200', true], ['שכר דירה שקיבלתי 5200', true], ['הזמנה מאמזון 150', false]]) {
+  n++; const p = replay(msg).predicted_target || {};
+  if (p.isIncome !== inc) { fail++; console.log('FAIL sign', msg, 'got', p.isIncome, 'want', inc); }
+}
 console.log(`amount fuzz: ${n - fail}/${n} passed`); if (fail) process.exit(1);
