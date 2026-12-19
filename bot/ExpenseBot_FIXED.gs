@@ -10219,6 +10219,16 @@ function processExpense(text, fromPhone) {
         // category is the misc/unknown bucket. We REQUIRE !should_ask_user to
         // write — so a low-confidence/ambiguous AI result can never write a
         // financial row, regardless of how TIER_DIRECT is tuned.
+        // סבב 40: עסק עם לשונית (בעלים בלבד) — הניתוב יודע את השורה, אין צורך לשאול.
+        try {
+          if (typeof _kflBizRoute_ === 'function' && typeof _isOwnerPhone_ === 'function' && _isOwnerPhone_(fromPhone)) {
+            var __bzm = { category: '', subcategory: '' };
+            if (_kflBizRoute_(soleItem.originalText || text || soleItem.description, __bzm, false) !== null && __bzm.category) {
+              aiRich = { category: __bzm.category, subcategory: __bzm.subcategory, confidence: 0.99, reason: 'business tab', contract: { should_ask_user: false } };
+              aiConf = 0.99; aiOK = true;
+            }
+          }
+        } catch (_bzPre) {}
         var aiShouldAsk = aiRich && aiRich.contract ? !!aiRich.contract.should_ask_user : true;
         var aiMayWrite  = aiOK && aiConf >= TIER_DIRECT && !aiShouldAsk;
 
@@ -10308,6 +10318,7 @@ function processExpense(text, fromPhone) {
     }
 
     var __kflWritten = null; // סבב 39: the reply/last-expense must show the row that was actually written
+    var __kflWrittenInc = false;
     parsed.items.forEach(function(item){
       const matched = matchCategorySmart(item.description, fromPhone);
       const finalAmount = Math.abs(item.amount);
@@ -10324,6 +10335,7 @@ function processExpense(text, fromPhone) {
       // items have no .segment, so this falls back to the full originalText.
       var __isInc = _resolveIsIncome_(matched, item.segment || item.originalText || text, matched.category, matched.subcategory);
       __kflWritten = matched;
+      __kflWrittenInc = !!__isInc;
       // ROOT-CAUSE FIX (disappearing money): canonicalize the granular sub to a
       // dashboard ROW LABEL before writing col E, else the SUMIFS misses it.
       var __dashSub = (typeof _normalizeSubForDashboard_ === 'function')
@@ -10382,8 +10394,10 @@ function processExpense(text, fromPhone) {
     // 🌱 Streak bump (silent if disabled) — runs after every successful write.
     var __streakTail = '';
     try {
+      var __stPrev = ''; try { __stPrev = String(PropertiesService.getScriptProperties().getProperty(_streakKey_()) || ''); } catch (_sp) {}
       var __streak = _bumpStreak_();
-      var __celebration = _streakCelebrationLine_(__streak);
+      var __stNow = ''; try { __stNow = String(PropertiesService.getScriptProperties().getProperty(_streakKey_()) || ''); } catch (_sn) {}
+      var __celebration = (__stPrev !== __stNow) ? _streakCelebrationLine_(__streak) : ''; // סבב 40: רק כשהרצף באמת זז
       if (__celebration) __streakTail = '\n\n' + __celebration;
     } catch (__streakErr) { Logger.log('streak err: ' + (__streakErr && __streakErr.message)); }
 
@@ -10394,8 +10408,8 @@ function processExpense(text, fromPhone) {
     try {
       if (!_anomalyAlertsDisabled_()) {
         var __lastItem = parsed.items[parsed.items.length - 1];
-        var __lastMatched = matchCategorySmart(__lastItem.description, fromPhone);
-        var __anom = detectAnomalies(Math.abs(__lastItem.amount), __lastMatched.category, __lastItem.description);
+        var __lastMatched = (parsed.items.length === 1 && __kflWritten) ? __kflWritten : matchCategorySmart(__lastItem.description, fromPhone);
+        var __anom = __kflWrittenInc ? null : detectAnomalies(Math.abs(__lastItem.amount), __lastMatched.category, __lastItem.description);
         if (__anom && __anom.message) __anomalyTail = '\n\n' + __anom.message;
       }
     } catch (__anomErr) { Logger.log('anomaly err: ' + (__anomErr && __anomErr.message)); }
@@ -10453,7 +10467,7 @@ function processExpense(text, fromPhone) {
         Logger.log('owner-write picker err: ' + (_pkErr && _pkErr.message));
       }
       return { reply:
-        '✅ ₪' + Math.abs(it.amount).toLocaleString('he-IL') + __fxOriginal + ' ל' + (it.description || matched.subcategory) + '. נשמר אצלך בגיליון' +
+        (__kflWrittenInc ? '💵 הכנסה ₪' + Math.abs(it.amount).toLocaleString('he-IL') + __fxOriginal + ' (' + (it.description || matched.subcategory) + '). נשמר אצלך בגיליון' : '✅ ₪' + Math.abs(it.amount).toLocaleString('he-IL') + __fxOriginal + ' ל' + (it.description || matched.subcategory) + '. נשמר אצלך בגיליון') +
         '\n📂 ' + matched.category + __subLabel + __globalNote +
         (__catCtx ? '\n💡 ' + __catCtx : '') +
         __anomalyTail +
