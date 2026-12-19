@@ -211,7 +211,9 @@ _PERSONAL_DASH_ROWS.forEach(function (r) {
   ok('personal row idempotent: ' + JSON.stringify(r), normalizeSubcategoryForDashboard(r, 'אישי') === r);
 });
 ['מחזור', 'עלות חומרי גלם', 'עלות שיווק', 'משלוחים והתקנות', 'הוצאות תפעוליות', 'יועצים'].forEach(function (r) {
-  ok('company bucket idempotent: ' + JSON.stringify(r), normalizeSubcategoryForDashboard(r, 'עסק') === r);
+  // Revenue is the income-side bucket (2026-12-18: a business EXPENSE tagged
+  // מחזור is an operating cost), so its idempotence is checked as income.
+  ok('company bucket idempotent: ' + JSON.stringify(r), normalizeSubcategoryForDashboard(r, 'עסק', r === 'מחזור') === r);
 });
 
 console.log('\n──────────────────────────────────────────────');

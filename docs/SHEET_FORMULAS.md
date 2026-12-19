@@ -107,3 +107,20 @@ Typed `80` / `80 distrokid` / `-30` -> one `תנועות` row for that row's cat
 that column's month (added on top), source `ידני (גיליון)`, formula restored.
 Text -> formula restored + cell note. Summary cells -> formula restored + note, nothing added.
 Kill switch for both tenant paths: `KFL_MANUAL_SYNC=0`. Tests: `node tests/test_manual_sync.js`.
+
+## New-user QA (2026-12-18)
+
+`node scripts/qa-new-user-sim.mjs <corpus.jsonl>` runs each message through the real
+bot -> the real tenant row writer -> the real SUMIFS of a fresh tenant sheet, and
+reports invisible rows, double-counted rows, sign errors, missing amounts and crashes.
+Gate: `tests/test_new_user_qa.js`.
+
+Fixed: personal rows whose label is contained in another label ("בית" in "אוכל לבית" /
+"תחזוקת בית", "ליים" in "מנויים דיגיטליים") now subtract the containing rows; the
+company revenue row also sums bot-logged business income (עסק/מחזור, H=FALSE).
+Existing tenant sheets are repaired by `lib/dashboard-repair.js` (exact-old-formula
+match only, idempotent) from /api/sheet/sync-manual and the daily cron.
+
+Bot: the live Apps Script `ExpenseBot.gs` has drifted from `bot/ExpenseBot_DEPLOY.gs`
+(1,655,944 vs 1,892,394 chars, same KFL_BUILD_VERSION). Do NOT paste DEPLOY.gs over it;
+apply the FIXED.gs changes to the live file as targeted replacements.

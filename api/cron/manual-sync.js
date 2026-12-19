@@ -65,7 +65,7 @@ async function handlerImpl(req, res) {
   const started = Date.now();
   const keys = await kvScan('sheet:*');
   const apply = process.env.KFL_MANUAL_SYNC_CRON === '1';
-  let scanned = 0, synced = 0, added = 0, errors = 0, timedOut = false;
+  let scanned = 0, synced = 0, added = 0, repaired = 0, errors = 0, timedOut = false;
   for (const key of keys) {
     if (Date.now() - started > BUDGET_MS) { timedOut = true; break; }
     const userSub = key.replace(/^sheet:/, '');
@@ -79,7 +79,9 @@ async function handlerImpl(req, res) {
       const out = await syncManualEdits({
         userRecord: { userSub, spreadsheetId, refreshTokenEnvelope: userRec.refreshTokenEnvelope || null, refreshToken: userRec.refreshToken || null },
         dryRun: !apply,
+        repairsInDryRun: true, // formula-only template repairs always apply
       });
+      if (out.ok && out.repaired) repaired += out.repaired;
       if (out.ok && apply && (out.restored || 0) > 0) { synced++; added += out.added?.length || 0; }
       if (out.ok && !apply && out.plan?.length) { synced++; added += out.plan.filter((p) => p.append).length; }
     } catch (e) {
@@ -87,8 +89,8 @@ async function handlerImpl(req, res) {
       log.warn('cron.manual_sync.user_failed', { user: subHash ? subHash(userSub) : 'x', error: String(e.message || e).slice(0, 160) });
     }
   }
-  log.info('cron.manual_sync.done', { apply, scanned, synced, added, errors, timedOut, ms: Date.now() - started });
-  return res.status(200).json({ ok: true, apply, scanned, synced, added, errors, timedOut });
+  log.info('cron.manual_sync.done', { apply, repaired, scanned, synced, added, errors, timedOut, ms: Date.now() - started });
+  return res.status(200).json({ ok: true, apply, repaired, scanned, synced, added, errors, timedOut });
 }
 
 export default withRequestId(handlerImpl);

@@ -1035,7 +1035,10 @@ function _resolveIsIncome_(matched, rawText, category, subcategory) {
   // (3) a refund/credit GIVEN to someone (le-<X>, but NOT "li" = to ME), or a
   // cancellation refund -> the business pays it back = expense.
   if (/(?:החזר|זיכוי)\s+ל(?!י(?:\s|$))\S/.test(s)) return false;
-  if (/(?:החזר|זיכוי|החזרתי)/.test(s) && /(?:^|\s)(?:ש?ביטל|ש?בוטל)(?:ה|ו)?(?=\s|$)/.test(s)) return false;
+  // ...unless the user RECEIVED it ("קיבלתי החזר על קורס שבוטל 500", "נכנס
+  // החזר מוולט על הזמנה שבוטלה") -- that refund is money IN (new-user QA 2026-12-18).
+  if (/(?:החזר|זיכוי|החזרתי)/.test(s) && /(?:^|\s)(?:ש?ביטל|ש?בוטל)(?:ה|ו)?(?=\s|$)/.test(s) &&
+      !/(?:^|\s)(?:קיבלתי|קבלתי|קיבלנו|קבלנו|נכנס(?:ה|ו)?|זוכיתי|זוכינו)(?=\s|$)/.test(s)) return false;
   // --- NL RECEIVE-VERB RULES (2026-06-24) ---
   // Rule A: sold something (machar conjugations) -> income.
   // No \b around Hebrew (no u-flag; \b misfires on Hebrew letters).
@@ -1067,6 +1070,30 @@ function _resolveIsIncome_(matched, rawText, category, subcategory) {
       !/(?:חשבונית|קבלה|דריש(?:ה|ת)|הצע(?:ה|ת)\s*מחיר)/.test(s)) return true;
   // Rule F: gaviiti/gavinu (I collected money from someone) -> income.
   if (/(?:^|\s)גבי(?:תי|נו|ת|ה|ו)(?:\s|$)/.test(s)) return true;
+  // --- RECEIVED-AMOUNT RULES (new-user QA 2026-12-18): freelancers write the
+  // receive verb right next to the amount, often at the END ("שיעור פרטי 130
+  // קיבלתי", "עדכון אתר ללקוחה נכנס 650", "עיצוב אריזה שולם לי 4500"). The
+  // noun/source-gated rules above miss these, so the payment was booked as an
+  // expense. Same fine/bill guards as Rules D/E keep "קיבלתי קנס 250" an expense.
+  var _rxNoBill_ = !/(?:^|\s)(?:קנס|דוח|קנסה|אגרה)(?:\s|$)/.test(s) && !/(?:חשבונית|קבלה|דריש(?:ה|ת)|הצע(?:ה|ת)\s*מחיר)/.test(s);
+  // Rule K: kibalti directly next to the amount ("kibalti 380", "180 kibalti").
+  if (_rxNoBill_ && /(?:^|\s)(?:קיבלתי|קבלתי|קיבלנו|קבלנו)\s+₪?\d|\d\s*(?:₪|ש"ח|שח|שקל)?\s+(?:קיבלתי|קבלתי|קיבלנו|קבלנו)(?:\s|$)/.test(s)) return true;
+  // Rule L: niknas/niknesu/niknesa directly next to the amount ("niknas 650",
+  // "6000 niknas", "niknesu 540"). Not "nichnasti" (I entered a shop).
+  if (/(?:^|\s)נכנס(?:ה|ו)?\s+₪?\d|\d\s*(?:₪|ש"ח|שח|שקל)?\s+נכנס(?:ה|ו)?(?:\s|$)/.test(s)) return true;
+  // Rule M: paid TO ME ("shulam li", "shilmu li", "shulma li").
+  if (/(?:^|\s)(?:שולם|שולמה|שולמו|שילמו)\s+לי(?:\s|$)/.test(s)) return true;
+  // Rule N: salary noun right next to the amount ("שכר 3500", "3500 שכר") and
+  // English/Russian salary words ("salary 3500", "зарплата 8000"). Not rent /
+  // tuition / legal fee (שכר דירה / שכר לימוד / שכר טרחה) and not paying a
+  // salary to someone (the payroll override above already returned false).
+  if (/(?:^|\s)(?:שכר|משכורת)\s+₪?\d|\d\s*(?:₪|ש"ח|שח)?\s+(?:שכר|משכורת)(?:\s|$)/.test(s)) return true;
+  if (/(?:^|\s)(?:salary|paycheck|payday|зарплата|зарплату|зп|аванс)(?=\s|$|\d|[.,!])/i.test(s)) return true;
+  // Rule O: a gift / money FROM family or a friend ("מתנה מסבתא 120").
+  if (/(?:^|\s)(?:מתנה|מתנות|כסף|דמי\s+כיס)\s+(?:\S+\s+)?מ(?:ה)?(?:סבתא|סבא|אמא|אבא|ההורים|הורים|דוד|דודה|אח|אחות|חבר|חברה|בעלי|אשתי|המשפחה)(?:\s|$|\d)/.test(s)) return true;
+  // Rule P: the message OPENS with the receive verb ("קיבלתי ביטוח לאומי 800",
+  // "נכנס החזר מס 1200"). Bills, fines and quotes stay expenses (_rxNoBill_).
+  if (_rxNoBill_ && /^(?:קיבלתי|קבלתי|קיבלנו|קבלנו|נכנס(?:ה|ו)?|זוכיתי)\s/.test(s)) return true;
   // Rule G: bare income noun followed directly by mi-<source> -> income.
   // Handles "makdama mi-lako'ah", "almat tivuk niknesa", "shkhar dira mi-hadaiar",
   //         "tamlugim me-akum", "tip me-hamismeret", "mezuunot me-ha-aba".
@@ -10845,6 +10872,8 @@ function parseAmountAndDescription(text) {
   // the amount list. Patterns covered:
   //   050-1234567 / 052-123-4567 / +972-50-1234567 / 03-1234567 / 1700123456
   var phoneStripped = t
+    // Links are never money: "https://wa.me/123 שלום" booked a phantom 123 (new-user QA 2026-12-18).
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, ' ')
     .replace(/(?:\+?972[-\s]?|0)\d{1,2}[-\s]?\d{3}[-\s]?\d{3,4}/g, ' ')
     .replace(/\b1[\s-]?700[\s-]?\d{3}[\s-]?\d{3}\b/g, ' '); // 1700 service numbers
   var phoneOnly = phoneStripped.trim() !== t.trim();
@@ -10884,6 +10913,11 @@ function parseAmountAndDescription(text) {
   var _found = [];
   var match;
   while ((match = numberRe.exec(phoneStripped)) !== null) {
+    // ID / account / card numbers are not money: a bare run of 9+ digits with no
+    // separators ("ת.ז 123456789", a pasted card or bank number) was booked as a
+    // ₪123,456,789 expense (new-user QA 2026-12-18). Real amounts that large are
+    // always written with separators or a k/אלף multiplier.
+    if (/^\d{9,}$/.test(match[0])) continue;
     var _n = _parseIsraeliNumber_(match[0]);
     if (isNaN(_n) || _n <= 0) continue;
     // PERCENT GUARD (Steven 2026-06-16): a number glued to '%' ("10% טיפ",
@@ -10957,7 +10991,11 @@ function parseAmountAndDescription(text) {
       var _f2 = _surv[0].i < _surv[1].i ? _surv[1] : _surv[0];
       var _tail = phoneStripped.slice(_f2.i + _f2.len).replace(/\s*(?:₪|שח|ש"ח|ש״ח|שקלים|שקל|nis|ils)?\s*$/i, '');
       var _mid = phoneStripped.slice(_f1.i + _f1.len, _f2.i);
-      if (_f1.n <= 30 && _f2.n > _f1.n && _tail === '' && /[א-תa-zA-Z]/.test(_mid)) {
+      // ...but NOT when the text between the numbers starts with a conjunction:
+      // "קפה 12 וסופר 250" / "קפה 5, סופר 35" are TWO expenses, and dropping the
+      // first one silently lost money (new-user QA 2026-12-18).
+      var _isConj = /^\s*(?:ו(?=[א-תa-zA-Zа-яА-Я])|וגם(?=\s)|ועוד(?=\s)|and\s|&|\+|,)/i.test(_mid);
+      if (!_isConj && _f1.n <= 30 && _f2.n > _f1.n && _tail === '' && /[א-תa-zA-Z]/.test(_mid)) {
         nums = [_f2.n];
       } else {
         // Price-FIRST then a small counted quantity ("240 על 3 בקבוקים" -> 240):
@@ -15389,7 +15427,9 @@ function _normalizeSubForDashboard_(subcategory, category, isIncome) {
   }
   // 1. business -> canonical company bucket (ops catch-all if unmapped).
   if (cat === 'עסק') {
-    return _BIZ_DASH_SUBS[raw] || 'הוצאות תפעוליות';
+    if (isIncome) return 'מחזור'; // business income has one bucket (mirrors lib/sheet-writer, 2026-12-18)
+    var _b = _BIZ_DASH_SUBS[raw] || 'הוצאות תפעוליות';
+    return _b === 'מחזור' ? 'הוצאות תפעוליות' : _b; // a refund to a customer is a cost
   }
   // 2. exact personal mapping.
   if (Object.prototype.hasOwnProperty.call(_KFL_SUB_TO_DASHBOARD_ROW, raw)) {
@@ -15404,9 +15444,22 @@ function _normalizeSubForDashboard_(subcategory, category, isIncome) {
     }
     if (_KFL_PERSONAL_DASH_ROWS.indexOf(prefix) >= 0) return prefix;
   }
-  // 4. already-visible (a row label is a substring of the written value).
+  // 4. already-visible (a row label is a substring of the written value). If it
+  //    contains SEVERAL unrelated labels ("ציוד וטיפוח לתינוק" = טיפוח + תינוק)
+  //    it would be summed twice: collapse to ONE label, dropping labels that are
+  //    part of a longer contained label and keeping the one written last.
+  //    Mirrors lib/sheet-writer (new-user QA 2026-12-18).
+  var _hits = [];
   for (var i = 0; i < _KFL_PERSONAL_DASH_ROWS.length; i++) {
-    if (raw.indexOf(_KFL_PERSONAL_DASH_ROWS[i]) >= 0) return raw;
+    var _L = _KFL_PERSONAL_DASH_ROWS[i];
+    if (typeof _KFL_PERSONAL_INCOME_ROWS !== 'undefined' && _KFL_PERSONAL_INCOME_ROWS.indexOf(_L) >= 0) continue;
+    if (raw.indexOf(_L) >= 0) _hits.push(_L);
+  }
+  var _top = _hits.filter(function (L) { return !_hits.some(function (M) { return M !== L && M.indexOf(L) >= 0; }); });
+  if (_top.length === 1) return raw;
+  if (_top.length > 1) {
+    _top.sort(function (a, b) { return raw.lastIndexOf(b) - raw.lastIndexOf(a); });
+    return _top[0];
   }
   // 5. ultimate catch-all so the amount is never invisible.
   return 'שונות';
