@@ -3043,6 +3043,15 @@ function _doPostRouter_(e) {
             }
           }
 
+          if (typeof _kflIntentIntercept_ === "function") { // סבב 40: שאלה/תיקון לפני רישום
+            try {
+              var __ii_ = _kflIntentIntercept_(__from_, __text_);
+              if (__ii_ && __ii_.handled) {
+                if (typeof sendWhatsAppMessage === "function") sendWhatsAppMessage(__from_, __ii_.reply);
+                return ContentService.createTextOutput("OK").setMimeType(ContentService.MimeType.TEXT);
+              }
+            } catch (_iiErr) { Logger.log("doPost: intent intercept error: " + (_iiErr && _iiErr.message)); }
+          }
           if (typeof handleBotCommand_ === "function" && _isOwnerPhone_(__from_)) {
             try {
               var __bc = handleBotCommand_(__from_, __text_);
