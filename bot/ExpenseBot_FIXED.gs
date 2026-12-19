@@ -2646,10 +2646,11 @@ function _doPostRouter_(e) {
           var __ambRaw = PropertiesService.getScriptProperties().getProperty('pending:' + __from_);
           var __ambNum = String(__text_ || '').trim().match(/^(\d{1,2})$/);
           if (__ambRaw && __ambNum && typeof _KFL_FULL_PICK_OPTIONS_ === 'function') {
-            var __opts = _KFL_FULL_PICK_OPTIONS_();
+            var __amb = null; try { __amb = JSON.parse(__ambRaw); } catch (_ae) {}
+            // סבב 41: the exact list that was shown is stored in pending (owner's own rows)
+            var __opts = (__amb && __amb.opts && __amb.opts.length) ? __amb.opts : _KFL_FULL_PICK_OPTIONS_();
             var __oi = parseInt(__ambNum[1], 10) - 1;
             if (__oi >= 0 && __oi < __opts.length) {
-              var __amb = null; try { __amb = JSON.parse(__ambRaw); } catch (_ae) {}
               var __ambAmt = (__amb && __amb.amount) || 0;
               var __synthId = _encodeCategoryOptionId(__opts[__oi].c, __opts[__oi].s, __ambAmt, (__amb && __amb.description) || '');
               var __ambReply = handleInteractiveReply_(__from_, { type: 'list_reply', list_reply: { id: __synthId } });
@@ -3041,6 +3042,18 @@ function _doPostRouter_(e) {
             } catch (_famErr) {
               Logger.log('doPost: family command error: ' + (_famErr && _famErr.stack || _famErr));
             }
+          }
+
+          if (typeof _kflAmtFollowup_ === "function") { // סבב 41: the answer to "על מה?" joins the amount
+            try {
+              var __af_ = _kflAmtFollowup_(__from_, __text_);
+              if (__af_ && (__af_.text || __af_.reply)) {
+                var __afReply = __af_.reply;
+                if (__af_.text) { var __afRes = processExpense(__af_.text, __from_); __afReply = (__afRes && __afRes.ambiguousSent) ? '' : ((__afRes && __afRes.reply) || '✓ נרשם.'); }
+                if (__afReply && typeof sendWhatsAppMessage === "function") sendWhatsAppMessage(__from_, __afReply);
+                return ContentService.createTextOutput("OK").setMimeType(ContentService.MimeType.TEXT);
+              }
+            } catch (_afErr) { Logger.log('amount followup err: ' + (_afErr && _afErr.message)); }
           }
 
           if (typeof _kflIntentIntercept_ === "function") { // סבב 40: שאלה/תיקון לפני רישום
@@ -10165,6 +10178,11 @@ function processExpense(text, fromPhone) {
     var __softHintTail = '';
     if (parsed.items.length === 1 && fromPhone) {
       var soleItem = parsed.items[0];
+      // סבב 41: amount only ("50") → ask "על מה?" instead of opening the category picker
+      if (typeof _kflAmtOnlyAsk_ === 'function') {
+        var __amtAsk = null; try { __amtAsk = _kflAmtOnlyAsk_(soleItem, fromPhone); } catch (_aoErr) {}
+        if (__amtAsk) return { reply: __amtAsk };
+      }
       var earlyCached = _learnedLookup(soleItem.description);
       var earlyKeywordMatch = earlyCached ? null : matchCategory(soleItem.description);
       var hasKeywordMatch = earlyKeywordMatch && !(earlyKeywordMatch.category === DEFAULT_CATEGORY.category &&
@@ -10270,9 +10288,18 @@ function processExpense(text, fromPhone) {
             } else {
               predictions = predictions.slice(0, listSize);
             }
+            // סבב 41: owner gets his own sheet rows (list + numbered text), not the generic 46
+            var __pickOpts = null;
+            try {
+              if (typeof _kflPickOptionsFor_ === 'function') {
+                __pickOpts = _kflPickOptionsFor_(fromPhone);
+                predictions = _kflPickPredictionsFor_(fromPhone, predictions, listSize, __pickOpts);
+              }
+            } catch (_poErr) { __pickOpts = null; }
             var sections = _buildCategoryListSections(predictions, Math.abs(soleItem.amount), soleItem.description);
             var pendingKey = 'pending:' + fromPhone;
             PropertiesService.getScriptProperties().setProperty(pendingKey, JSON.stringify({
+              opts: __pickOpts,
               amount: Math.abs(soleItem.amount),
               description: soleItem.description,
               rawText: (soleItem.originalText || text || ''),
@@ -10294,7 +10321,7 @@ function processExpense(text, fromPhone) {
             );
             // Full ~46-option list so the user can pick any category by number
             // (the tappable list above is capped at 10 by WhatsApp).
-            try { sendWhatsAppMessage(fromPhone, _buildAmbiguityTextList_(Math.abs(soleItem.amount))); } catch (_ambTxtErr) {}
+            try { sendWhatsAppMessage(fromPhone, (__pickOpts && typeof _kflPickTextList_ === 'function') ? _kflPickTextList_(__pickOpts) : _buildAmbiguityTextList_(Math.abs(soleItem.amount))); } catch (_ambTxtErr) {}
             try {
               _logMLAudit_({
                 user_text: soleItem.description,
