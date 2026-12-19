@@ -10298,6 +10298,7 @@ function processExpense(text, fromPhone) {
       }
     }
 
+    var __kflWritten = null; // סבב 39: the reply/last-expense must show the row that was actually written
     parsed.items.forEach(function(item){
       const matched = matchCategorySmart(item.description, fromPhone);
       const finalAmount = Math.abs(item.amount);
@@ -10313,6 +10314,7 @@ function processExpense(text, fromPhone) {
       // (e.g. "50 קפה, עסק הכנסה 10000" -> only the 10000 row is income). Single
       // items have no .segment, so this falls back to the full originalText.
       var __isInc = _resolveIsIncome_(matched, item.segment || item.originalText || text, matched.category, matched.subcategory);
+      __kflWritten = matched;
       // ROOT-CAUSE FIX (disappearing money): canonicalize the granular sub to a
       // dashboard ROW LABEL before writing col E, else the SUMIFS misses it.
       var __dashSub = (typeof _normalizeSubForDashboard_ === 'function')
@@ -10403,7 +10405,7 @@ function processExpense(text, fromPhone) {
 
     if (parsed.items.length === 1) {
       const it = parsed.items[0];
-      const matched = matchCategorySmart(it.description, fromPhone);
+      const matched = (parsed.items.length === 1 && __kflWritten) ? __kflWritten : matchCategorySmart(it.description, fromPhone);
       try { _saveLastExpense_(fromPhone, sheet.getLastRow(), it, matched); } catch (_seErr) { Logger.log('saveLastExp: ' + _seErr.message); }
       // 💡 Optional month-to-date context for the category just logged.
       var __catCtx = '';
