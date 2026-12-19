@@ -124,3 +124,17 @@ match only, idempotent) from /api/sheet/sync-manual and the daily cron.
 Bot: the live Apps Script `ExpenseBot.gs` has drifted from `bot/ExpenseBot_DEPLOY.gs`
 (1,655,944 vs 1,892,394 chars, same KFL_BUILD_VERSION). Do NOT paste DEPLOY.gs over it;
 apply the FIXED.gs changes to the live file as targeted replacements.
+
+## Second opinion and AI models (round 39, 19 Dec 2026)
+
+- `bot/ZZ_KFL_SECOND_OPINION.gs` (live copy appended to ZZ_KFL_CANON_PATCH, hooked in `_resolveIsIncome_` after the
+  business / music / ecom routes). When the keyword result is generic (`עסק / הוצאות תפעוליות`, `שונות`, `כללי`, unknown)
+  the owner's own (category, subcategory) pairs from 'תנועות' become the only allowed answers: exact past message first,
+  then an AI pick (Gemini Flash-Lite → Gemini Flash → Claude Haiku) accepted only at confidence ≥ 0.75. Cache 6h, cap 300/day.
+  Live self-test (real AI + real sheet): 9/10 sample messages moved to a specific row, 1 left unchanged.
+- The bot's main AI chain lists `gemini-2.0-flash` / `gemini-1.5-flash` first; both return 404 now, so every call wastes
+  two requests before `gemini-2.5-flash`. Fix by setting Script Property `GEMINI_MODEL=gemini-flash-lite-latest`.
+- `bot/ExpenseBot_KEYWORDS.gs` (138,487 deduped phrases, 329k raw in packs) is NOT deployed live. Measured on the
+  17k corpus: on 366 messages the bot does not recognise, it answers 239 but the top category matches only 88 and the
+  income/expense sign disagrees on 40. Because it runs before the AI fallback, deploying it as-is would replace better AI
+  answers with weaker ones. Plan: feed its hit to the AI as a hint instead of a final answer.
