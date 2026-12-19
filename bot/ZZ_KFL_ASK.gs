@@ -131,7 +131,24 @@ function _kflAskCheckCorrection_(dec, text, data, taxRows) {
 }
 
 // Hook: called from doPost before commands / router / expense parsing.
+// סבב 42: a plan / reminder / budget wish is not money that was spent.
+// Returns 'reminder' | 'budget' | 'plan' | null. Conservative: past-tense
+// purchases ("קניתי", "שילמתי") never match.
+function _kflAskPlanKind_(t) {
+  var s = String(t || '').trim();
+  if (!s || /^(?:יעד\s+תקציב|תזכורת\s+\S+\s|תזכורות$|budget\s)/i.test(s)) return null; // real commands
+  if (/(?:^|\s)(?:קניתי|קנינו|שילמתי|שילמנו|הוצאתי|הזמנתי|נכנס|קיבלתי)(?:\s|$)/.test(s)) return null;
+  if (/^(?:תזכיר|תזכירי|תזכרו|תזכור|remind me)|(?:^|\s)תזכיר לי(?:\s|$)/i.test(s)) return 'reminder';
+  if (/תקציב/.test(s) && /(?:רוצה|לקבוע|תקבע|קבע|להגדיר|תגדיר|שים|יהיה|של\s*₪?\d)/.test(s)) return 'budget';
+  if (/^(?:אולי|אני מתכנן|אני מתכננת|מתכנן ל|מתכננת ל|אני אקנה|אקנה|נקנה|אני רוצה לקנות|רוצה לקנות|אני צריך לשלם|אני צריכה לשלם|צריך לשלם|צריכה לשלם|אצטרך|אשלם|נשלם|בשבוע הבא|בחודש הבא|בשנה הבאה|כמה עולה|כמה יעלה|כמה זה עולה|הצעת מחיר)(?:\s|$)/.test(s)) return 'plan';
+  return null;
+}
+
 function _kflIntentIntercept_(fromPhone, text) {
+  var planKind = _kflAskPlanKind_(text);
+  if (planKind === 'reminder') return { handled: true, reply: 'לא רשמתי את זה כהוצאה 🙂\nלתזכורת תשלום כתוב: תזכורת 10/1 חשמל 450\nלרשימת התזכורות: תזכורות' };
+  if (planKind === 'budget') return { handled: true, reply: 'לא רשמתי את זה כהוצאה 🙂\nלקביעת תקציב כתוב: יעד תקציב אוכל = 2000\nלראות תקציבים: תקציב' };
+  if (planKind === 'plan') return { handled: true, reply: 'נשמע כמו תכנון ולא הוצאה שכבר שולמה, אז לא רשמתי 🙂\nכשזה ישולם, כתוב סכום ותיאור, למשל: טלוויזיה 2500\nרוצה תזכורת? כתוב: תזכורת 10/1 רכב 3000' };
   var isQ = _kflAskIsQuestion_(text), isC = _kflAskIsCorrection_(text);
   if (!isQ && !isC) return null;
   var owner = (typeof _isOwnerPhone_ === 'function') && _isOwnerPhone_(fromPhone);

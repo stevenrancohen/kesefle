@@ -169,6 +169,7 @@ const code = [
   // regex approximation. Both are pure string functions with no Apps Script
   // global dependency, so they run cleanly in this offline sandbox.
   extractFn('_parseIsraeliNumber_') || '',
+  extractFn('_kflHebNumWords_') || '',
   extractFn('parseAmountAndDescription') || '',
   // Export the things we want to use
   'this.__bot = { parseBusinessOrder_, _parseBusinessNumberPrefix_, matchCategory, _classifyBareBusinessExpense_, parseForeignCurrencyHint, parseAmountAndDescription, _resolveIsIncome_, _isIncomeCategory_, CATEGORY_MAP, BUSINESS_CATEGORY_MAP, _normalizeSubForDashboard_: (typeof _normalizeSubForDashboard_ === "function" ? _normalizeSubForDashboard_ : null), _kflSpecialBusinessRoute_: (typeof _kflSpecialBusinessRoute_ === "function" ? _kflSpecialBusinessRoute_ : null) };',
